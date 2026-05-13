@@ -1,0 +1,76 @@
+---
+# ServiceMonitor — Prometheus Operator CRD. Scrapes the metrics port
+# defined on the Service. With this in place the webapp shows up
+# automatically in Prometheus + Grafana without per-app scrape config.
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: webapp
+  namespace: webapp
+  labels:
+    # Match the label selector your Prometheus instance is configured with.
+    release: prometheus
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: webapp
+  endpoints:
+    - port: metrics
+      interval: 30s
+      scrapeTimeout: 10s
+      path: /metrics
+      relabelings:
+        # Tag every series with the namespace and pod for sane queries.
+        - sourceLabels: [__meta_kubernetes_namespace]
+          targetLabel: namespace
+        - sourceLabels: [__meta_kubernetes_pod_name]
+          targetLabel: pod
+---
+# PrometheusRule — SLO-style alerts. These should land in your on-call
+# runbook with clear actions, not "check the dashboard."
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: webapp-slo
+  namespace: webapp
+  labels:
+    release: prometheus
+spec:
+  groups:
+    - name: webapp.slo
+      interval: 30s
+      rules:
+        - alert: WebappHighErrorRate
+          expr: |
+            (
+              sum(rate(http_requests_total{namespace="webapp",code=~"5.."}[5m]))
+              /
+              sum(rate(http_requests_total{namespace="webapp"}[5m]))
+            ) > 0.01
+          for: 10m
+          labels:
+            severity: warning
+            team: platform
+          annotations:
+            summary: "webapp 5xx error rate >1% for 10m"
+            runbook: "https://runbooks.example.com/webapp-5xx"
+        - alert: WebappHighLatency
+          expr: |
+            histogram_quantile(0.99,
+              sum by (le) (rate(http_request_duration_seconds_bucket{namespace="webapp"}[5m]))
+            ) > 1
+          for: 10m
+          labels:
+            severity: warning
+            team: platform
+          annotations:
+            summary: "webapp p99 latency >1s for 10m"
+        - alert: WebappPodRestarts
+          expr: |
+            increase(kube_pod_container_status_restarts_total{namespace="webapp"}[15m]) > 3
+          for: 5m
+          labels:
+            severity: warning
+            team: platform
+          annotations:
+            summary: "webapp container restarting repeatedly"

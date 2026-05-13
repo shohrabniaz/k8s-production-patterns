@@ -1,0 +1,54 @@
+---
+# HPA tuned for a real web service, not the textbook one:
+#
+#   - CPU at 70% — leaves headroom for traffic bursts before HPA reacts.
+#   - Custom RPS metric via Prometheus Adapter — CPU alone lies for
+#     I/O-bound web services.
+#   - behavior.scaleDown is conservative: do not yank capacity right after
+#     a spike, traffic usually comes back.
+#   - behavior.scaleUp is aggressive: double pods every 30s when load
+#     ramps. Better to over-provision briefly than 503 a real customer.
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: webapp
+  namespace: webapp
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: webapp
+  minReplicas: 3
+  maxReplicas: 30
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: 70
+    - type: Pods
+      pods:
+        metric:
+          name: http_requests_per_second
+        target:
+          type: AverageValue
+          averageValue: "100"
+  behavior:
+    scaleUp:
+      stabilizationWindowSeconds: 30
+      policies:
+        - type: Percent
+          value: 100
+          periodSeconds: 30
+        - type: Pods
+          value: 4
+          periodSeconds: 30
+      selectPolicy: Max
+    scaleDown:
+      stabilizationWindowSeconds: 300  # 5 min — don't thrash after spikes
+      policies:
+        - type: Percent
+          value: 25
+          periodSeconds: 60
+      selectPolicy: Min

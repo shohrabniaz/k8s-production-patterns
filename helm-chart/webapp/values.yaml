@@ -1,0 +1,62 @@
+image:
+  repository: ghcr.io/example/webapp
+  tag: "1.0.0"
+  pullPolicy: IfNotPresent
+
+replicaCount: 3
+
+resources:
+  requests:
+    cpu: 100m
+    memory: 256Mi
+  limits:
+    cpu: 1000m
+    memory: 512Mi
+
+autoscaling:
+  enabled: true
+  minReplicas: 3
+  maxReplicas: 30
+  targetCPUUtilizationPercentage: 70
+
+pdb:
+  enabled: true
+  maxUnavailable: 1
+
+service:
+  type: ClusterIP
+  port: 80
+
+serviceMonitor:
+  enabled: true
+
+networkPolicy:
+  enabled: true
+  ingressNamespace: ingress-nginx
+  prometheusNamespace: monitoring
+
+probes:
+  startup:
+    path: /healthz/startup
+    failureThreshold: 30
+    periodSeconds: 5
+  readiness:
+    path: /healthz/ready
+    periodSeconds: 5
+    failureThreshold: 2
+  liveness:
+    path: /healthz/live
+    periodSeconds: 10
+    failureThreshold: 3
+
+securityContext:
+  runAsNonRoot: true
+  runAsUser: 10001
+  runAsGroup: 10001
+  fsGroup: 10001
+
+containerSecurityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  capabilities:
+    drop: ["ALL"]

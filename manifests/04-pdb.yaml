@@ -1,0 +1,19 @@
+---
+# PodDisruptionBudget — without this, a node drain (cluster upgrade,
+# autoscaler scale-down, voluntary maintenance) can evict every pod
+# of an app at once.
+#
+#   - maxUnavailable: 1 is usually safer than minAvailable in
+#     percentage terms: it caps blast radius regardless of replica count.
+#   - Pair this with replicas >= 3 and HPA minReplicas >= 3, otherwise
+#     a single rolling node upgrade will block on the PDB.
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: webapp
+  namespace: webapp
+spec:
+  maxUnavailable: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: webapp
